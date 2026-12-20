@@ -51,7 +51,6 @@ const STALE_PERCENT: usize = 8; // of the pixels: a scrolled page, not a hover h
 const SETTLE: Duration = Duration::from_millis(300);
 const SETTLE_GAP: Duration = Duration::from_secs(1); // a line typed out again later reads as new
 const OCR_IDLE: Duration = Duration::from_secs(60); // free the OCR models this long after the last job
-const ENGINE_IDLE: Duration = Duration::from_secs(15 * 60); // and the model after this long
 const MAX_REST: Duration = Duration::from_millis(500); // the longest pause between frames that keep coming
 const BACK_AFTER: Duration = Duration::from_secs(2); // off screen this long, a text back on it is history again
 const READING_SLIP: usize = 2; // letters OCR may read differently from one frame to the next
@@ -261,7 +260,8 @@ fn free_when_idle(since: Instant, models: &mut Option<ocr::Ocr>, translator: &mu
     if since.elapsed() >= OCR_IDLE {
         *models = None;
     }
-    if since.elapsed() >= ENGINE_IDLE {
+    let config = config::get();
+    if config.auto_unload && since.elapsed() >= Duration::from_secs(config.unload_minutes * 60) {
         translator.unload();
     }
 }

@@ -174,6 +174,8 @@ fn state() -> Value {
         "device": device,
         "gpu_limit": config.gpu_limit_mib,
         "threads": config.cpu_threads,
+        "auto_unload": config.auto_unload,
+        "unload_minutes": config.unload_minutes,
         "cpu_auto": engine::performance_cores(),
         "cpu_max": std::thread::available_parallelism().map_or(1, |n| n.get()),
         "hotkeys": hotkeys,
@@ -336,6 +338,8 @@ fn on_message(text: &str) {
         }),
         "gpu_limit" => choice_changed(|c| c.gpu_limit_mib = value.as_u64()),
         "threads" => choice_changed(|c| c.cpu_threads = value.as_u64().map(|n| n as usize)),
+        "auto_unload" => config::update(|c| c.auto_unload = flag),
+        "unload_minutes" => config::update(|c| c.unload_minutes = value.as_u64().unwrap_or(15).clamp(1, 1440)),
         "source" => config::update(|c| c.source = text_value),
         "target" => config::update(|c| c.target = text_value),
         "ui_lang" => {

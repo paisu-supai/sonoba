@@ -71,6 +71,7 @@ Double-click the system tray icon to open Settings. The Settings screen is displ
 - Glossary: A list of words for which you want a fixed translation. It is used only when the word appears in the original text.
 - Languages to read: Korean comes installed. Russian, Arabic, Thai, Hindi, Tamil and Telugu become readable once chosen and downloaded. Each can be deleted
 - Translation model: Select, download, delete, load, unload, change the folder
+- Automatic unload: Unloads the translation model after a set time without use, 1 to 1440 minutes (15 at first). Disabled by default.
 - Execution Method: Automatic, GPU Only, CPU Only
 - GPU Memory Limit: When set to Automatic, select the maximum GPU memory used by the translation engine.
 - CPU Threads: When set to Auto, the number of performance cores is used. You can reduce this to your preferred number.
@@ -141,7 +142,7 @@ These are the values when running PLaMo 3 Translate 2B on the GPU of an RTX 4070
 | Translation engine memory (model loaded) | Approx. 380MB |
 | GPU memory (model loaded) | 2B is about 2.1GB, 0.8B is about 0.65GB |
 
-The OCR model is unloaded after 60 seconds without use, and the translation engine is stopped after 15 minutes without use. Since unloading means stopping the engine, both the memory and GPU memory are completely freed up.
+The OCR model is unloaded after 60 seconds without use. The translation model is not unloaded automatically by default. With "Unload automatically when not in use" turned on under Model in the settings, the translation engine is stopped after the set time without use (15 minutes at first). Since unloading means stopping the engine, both the memory and GPU memory are completely freed up.
 
 The differences between the execution method and the engine are as follows (translation of 10 paragraphs, 4 simultaneous).
 
