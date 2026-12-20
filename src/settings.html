@@ -123,6 +123,7 @@ input[type=text], input[type=search], input[type=number] {
 }
 input[type=text]:focus-visible, input[type=search]:focus-visible, input[type=number]:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 input[type=number] { width: 80px; text-align: right; font-variant-numeric: tabular-nums; }
+input:disabled { opacity: .45; }
 .number { display: flex; align-items: center; gap: 6px; flex: none; }
 .x { all: unset; cursor: pointer; color: var(--soft); padding: 2px 8px; border-radius: 6px; }
 .x:hover { color: var(--danger); }
@@ -202,6 +203,10 @@ kbd { font: inherit; font-size: 12.5px; padding: 2px 8px; border: 1px solid var(
       </div>
     </div>
     <p class="hint" data-t="model_note"></p>
+    <div class="card">
+      <div class="row"><div><b id="auto_unload_label" data-t="auto_unload"></b><small data-t="auto_unload_note"></small></div><label class="switch"><input type="checkbox" id="auto_unload" aria-labelledby="auto_unload_label"><i></i></label></div>
+      <div class="row"><div><b id="unload_minutes_label" data-t="unload_minutes"></b><small data-t="unload_minutes_note"></small></div><span class="number"><input type="number" id="unload_minutes" min="1" max="1440" step="1" inputmode="numeric" aria-labelledby="unload_minutes_label"><span data-t="unload_minutes_unit"></span></span></div>
+    </div>
     <div class="card">
       <div class="row"><div><b data-t="model_folder"></b><small id="model_folder" style="user-select:text;word-break:break-all"></small></div></div>
       <div class="actions"><button class="btn" id="folder_pick" data-t="folder_pick"></button><button class="btn" id="folder_reset" data-t="folder_reset"></button></div>
@@ -350,6 +355,8 @@ const TEXT = {
     model: '翻訳モデル', download: 'ダウンロード', cancel: '中止', delete: '削除', load: '読み込む', unload: 'アンロード',
     st_verify: 'ダウンロードしたファイルを確認しています', st_down: 'ダウンロード中', st_part: '途中までダウンロードしてあります（続きから再開できます）',
     st_none: 'ダウンロードされていません', st_ready: '読み込み済み（すぐ翻訳できます）', st_loading: '読み込み中…', st_idle: '読み込まれていません（最初の翻訳のときに読み込みます）',
+    auto_unload: '使わないときは自動でアンロードする', auto_unload_note: '翻訳をしばらく使わないとアンロードし、メモリと GPU メモリを空けます。次の翻訳のときに読み込み直します',
+    unload_minutes: 'アンロードするまでの時間', unload_minutes_note: '1〜1440 分（24 時間）で指定します', unload_minutes_unit: '分',
     model_folder: 'モデルの保存先', folder_pick: 'フォルダを選ぶ', folder_reset: '既定に戻す', model_folder_note: '翻訳モデルを読み込むフォルダで、ダウンロードもここに保存します。保存先を変えても、前のフォルダのモデルは移動も削除もしません。', folder_settings: '設定の保存先',
     model_note: 'ほかの GGUF モデルも、下の保存先のフォルダに置くと使えます。', other_gguf: 'ほかの GGUF モデルも使えます。置き場所は README に書いてあります。',
     key_once: '範囲を 1 回翻訳', key_live: 'リアルタイム翻訳', key_clear: '訳文を消す', key_wait: 'キーを押してください…',
@@ -403,6 +410,8 @@ const TEXT = {
     model: 'Translation model', download: 'Download', cancel: 'Cancel', delete: 'Delete', load: 'Load', unload: 'Unload',
     st_verify: 'Checking the downloaded file', st_down: 'Downloading', st_part: 'Partly downloaded (it can resume)',
     st_none: 'Not downloaded', st_ready: 'Loaded and ready', st_loading: 'Loading…', st_idle: 'Not loaded (loads with the first translation)',
+    auto_unload: 'Unload automatically when not in use', auto_unload_note: 'Unloads the model after a while without a translation, which frees memory and GPU memory. The next translation loads it again',
+    unload_minutes: 'Time before unloading', unload_minutes_note: '1 to 1440 minutes (24 hours)', unload_minutes_unit: 'min',
     model_folder: 'Model folder', folder_pick: 'Choose folder', folder_reset: 'Use default', model_folder_note: 'Translation models are loaded from this folder, and downloads are saved here. Changing it neither moves nor deletes the models in the old folder.', folder_settings: 'Settings are stored in',
     model_note: 'Other GGUF models work too: put them in the model folder below.', other_gguf: 'Other GGUF models work too. The README says where to put them.',
     key_once: 'Translate a region once', key_live: 'Live translation', key_clear: 'Clear the translation', key_wait: 'Press the keys…',
@@ -586,6 +595,8 @@ function render(s) {
   $('form_row').hidden = s.target !== 'ja';
   $('form_row').style.display = s.target === 'ja' ? '' : 'none';
   if (document.activeElement !== $('settle')) $('settle').value = s.settle_ms / 1000;
+  if (document.activeElement !== $('unload_minutes')) $('unload_minutes').value = s.unload_minutes;
+  $('unload_minutes').disabled = !s.auto_unload;
   options($('font'), [['', T('font_default')], ...s.fonts.map(f => [f, f])], s.font);
   options($('opacity'), [100, 90, 80, 70, 60, 50].map(v => [v, v + '%']), s.opacity);
   renderTerms(s);
@@ -593,7 +604,7 @@ function render(s) {
   if (page === 'history') renderHistory();
   $('gpu_limit').disabled = s.device !== 'auto';
   $('ui_lang').value = s.ui_lang;
-  for (const id of ['show_frame', 'flash_frame', 'shared', 'autostart', 'bold_text', 'keep_history']) $(id).checked = s[id];
+  for (const id of ['show_frame', 'flash_frame', 'shared', 'autostart', 'bold_text', 'keep_history', 'auto_unload']) $(id).checked = s[id];
   for (const b of document.querySelectorAll('[data-key]')) {
     const i = +b.dataset.key;
     b.classList.toggle('wait', i === waiting);
@@ -725,6 +736,12 @@ $('settle').onchange = e => {
   e.target.value = ms / 1000;
   send('settle_ms', ms);
 };
+$('unload_minutes').onchange = e => {
+  const minutes = e.target.valueAsNumber;
+  if (!Number.isFinite(minutes)) { e.target.value = state.unload_minutes; return; }
+  e.target.value = Math.round(Math.max(1, Math.min(1440, minutes)));
+  send('unload_minutes', +e.target.value);
+};
 for (const id of ['source', 'target', 'device', 'form', 'font']) $(id).onchange = e => { e.target.dataset.sent = e.target.value; send(id, e.target.value); };
 $('models').onchange = e => { e.target.dataset.sent = e.target.value; send('model', e.target.value); };
 $('folder_pick').onclick = () => send('model_folder_pick');
@@ -732,7 +749,7 @@ $('folder_reset').onclick = () => send('model_folder_reset');
 $('ui_lang').onchange = e => send('ui_lang', e.target.value);
 $('gpu_limit').onchange = e => { e.target.dataset.sent = e.target.value; send('gpu_limit', e.target.value === '' ? null : +e.target.value); };
 $('threads').onchange = e => { e.target.dataset.sent = e.target.value; send('threads', e.target.value === '' ? null : +e.target.value); };
-for (const id of ['show_frame', 'flash_frame', 'shared', 'autostart', 'bold_text', 'keep_history']) $(id).onchange = e => send(id, e.target.checked);
+for (const id of ['show_frame', 'flash_frame', 'shared', 'autostart', 'bold_text', 'keep_history', 'auto_unload']) $(id).onchange = e => send(id, e.target.checked);
 $('download').onclick = () => send(state.progress >= 0 ? 'cancel' : 'download');
 $('delete').onclick = () => {
   const m = state.models.find(x => x.file === state.model);

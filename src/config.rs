@@ -35,6 +35,8 @@ pub struct Config {
     pub device: Device,
     pub cpu_threads: Option<usize>, // None: every performance core
     pub gpu_limit_mib: Option<u64>, // None: whatever fits
+    pub auto_unload: bool, // the translation model leaves memory once idle for a while
+    pub unload_minutes: u64, // without use, before auto_unload acts
     pub show_frame: bool, // a thin frame around the region while a job runs
     pub flash_frame: bool, // the frame for a moment whenever a translation finishes
     pub shared: bool, // live translations show in screen sharing and recordings too
@@ -69,6 +71,8 @@ impl Default for Config {
             device: Device::Auto,
             cpu_threads: None,
             gpu_limit_mib: None,
+            auto_unload: false,
+            unload_minutes: 15,
             show_frame: false,
             flash_frame: false,
             shared: false,
@@ -105,6 +109,8 @@ impl Config {
         };
         config.cpu_threads = saved["cpu_threads"].as_u64().map(|n| (n as usize).max(1));
         config.gpu_limit_mib = saved["gpu_limit_mib"].as_u64();
+        config.auto_unload = saved["auto_unload"].as_bool().unwrap_or(false);
+        config.unload_minutes = saved["unload_minutes"].as_u64().unwrap_or(15).clamp(1, 1440);
         config.show_frame = saved["show_frame"].as_bool().unwrap_or(false);
         config.flash_frame = saved["flash_frame"].as_bool().unwrap_or(false);
         config.shared = saved["shared"].as_bool().unwrap_or(false);
@@ -152,6 +158,8 @@ impl Config {
             "device": device,
             "cpu_threads": self.cpu_threads,
             "gpu_limit_mib": self.gpu_limit_mib,
+            "auto_unload": self.auto_unload,
+            "unload_minutes": self.unload_minutes,
             "show_frame": self.show_frame,
             "flash_frame": self.flash_frame,
             "shared": self.shared,
@@ -261,11 +269,15 @@ mod tests {
     fn settings_survive_a_round_trip() {
         let mut config = Config::default();
         assert_eq!(config.settle_ms, 0);
+        assert!(!config.auto_unload);
+        assert_eq!(config.unload_minutes, 15);
         config.model = "custom.gguf".into();
         config.model_folder = "D:/models".into();
         config.device = Device::Cpu;
         config.cpu_threads = Some(3);
         config.gpu_limit_mib = Some(1536);
+        config.auto_unload = true;
+        config.unload_minutes = 45;
         config.show_frame = true;
         config.flash_frame = true;
         config.shared = true;
@@ -297,5 +309,7 @@ mod tests {
         assert_eq!(Config::parse("{ not json"), Config::default());
         assert_eq!(Config::parse("{\"device\": 7}"), Config::default());
         assert_eq!(Config::parse("{\"settle_ms\": 99999}").settle_ms, 5000);
+        assert_eq!(Config::parse("{\"unload_minutes\": 0}").unload_minutes, 1);
+        assert_eq!(Config::parse("{\"unload_minutes\": 99999}").unload_minutes, 1440);
     }
 }
