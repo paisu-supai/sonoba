@@ -50,7 +50,7 @@ const MOVE_SETTLE: Duration = Duration::from_millis(120); // no frames are judge
 const STALE_PERCENT: usize = 8; // of the pixels: a scrolled page, not a hover highlight or a caret
 const SETTLE: Duration = Duration::from_millis(300);
 const SETTLE_GAP: Duration = Duration::from_secs(1); // a line typed out again later reads as new
-const OCR_IDLE: Duration = Duration::from_secs(60); // free the OCR models this long after the last job
+const OCR_IDLE: Duration = Duration::from_secs(60); // with auto-unload only: free the OCR models this long after the last job
 const MAX_REST: Duration = Duration::from_millis(500); // the longest pause between frames that keep coming
 const BACK_AFTER: Duration = Duration::from_secs(2); // off screen this long, a text back on it is history again
 const READING_SLIP: usize = 2; // letters OCR may read differently from one frame to the next
@@ -257,11 +257,14 @@ fn serve_requests(models: &mut Option<ocr::Ocr>, translator: &mut translate::Tra
 
 fn free_when_idle(since: Instant, models: &mut Option<ocr::Ocr>, translator: &mut translate::Translator) {
     translator.drop_dead_engine();
+    let config = config::get();
+    if !config.auto_unload {
+        return;
+    }
     if since.elapsed() >= OCR_IDLE {
         *models = None;
     }
-    let config = config::get();
-    if config.auto_unload && since.elapsed() >= Duration::from_secs(config.unload_minutes * 60) {
+    if since.elapsed() >= Duration::from_secs(config.unload_minutes * 60) {
         translator.unload();
     }
 }
@@ -2389,8 +2392,12 @@ fn main() {
             MessageBoxW(null_mut(), warning.as_ptr(), w!("Sonoba"), MB_OK | MB_ICONWARNING);
         }
         let config = config::get();
-        if !hotkeys_ok || (models::needs_license(&config.model) && !config.license_accepted) || !models::is_present(&config.model) {
+        let ready = !(models::needs_license(&config.model) && !config.license_accepted) && models::is_present(&config.model);
+        if !hotkeys_ok || !ready {
             settings::open();
+        }
+        if ready && !config.auto_unload {
+            request_load(); // a model that stays loaded may as well be ready for the first translation
         }
 
         let mut msg: MSG = std::mem::zeroed();

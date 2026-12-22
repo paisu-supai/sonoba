@@ -77,8 +77,12 @@ impl Translator {
         }
         let options = config.engine_options();
         let wanted = (config.model, options);
-        if self.engine.as_mut().is_some_and(Engine::is_alive) && self.running.as_ref() == Some(&wanted) {
+        let alive = self.engine.as_mut().is_some_and(Engine::is_alive);
+        if alive && self.running.as_ref() == Some(&wanted) {
             return Ok(());
+        }
+        if self.engine.is_some() && !alive {
+            crate::log("the translation engine had stopped by itself");
         }
         self.engine = None; // first, so that the port is free again
         let model = models::path(&wanted.0);
@@ -112,6 +116,7 @@ impl Translator {
     /// An engine that died while idle is restarted when next needed; until then it is not loaded.
     pub fn drop_dead_engine(&mut self) {
         if self.engine.as_mut().is_some_and(|engine| !engine.is_alive()) {
+            crate::log("the translation engine had stopped by itself");
             self.engine = None;
         }
     }
@@ -127,7 +132,11 @@ impl Translator {
             }
             std::thread::sleep(Duration::from_millis(20));
         }
-        engine::STATE.store(engine::READY, Ordering::Relaxed);
+        if engine::STATE.swap(engine::READY, Ordering::Relaxed) != engine::READY {
+            if let Some(engine) = &self.engine {
+                crate::log(&format!("translation model loaded in {:.1} s", engine.started.elapsed().as_secs_f32()));
+            }
+        }
         Ok(())
     }
 
