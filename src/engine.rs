@@ -11,7 +11,7 @@ use std::process::{Child, Command, Stdio};
 use std::ptr::null;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU8, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use windows_sys::Win32::Foundation::HANDLE;
 use windows_sys::Win32::System::JobObjects::*;
 use windows_sys::Win32::System::SystemInformation::{
@@ -134,6 +134,7 @@ pub fn tie_to_app(child: &Child) {
 pub struct Engine {
     child: Child,
     pub url: String,
+    pub started: Instant,
 }
 
 impl Engine {
@@ -170,7 +171,7 @@ impl Engine {
             .map_err(|e| format!("翻訳エンジンを起動できません: {e}"))?;
         tie_to_app(&child);
         STATE.store(LOADING, Ordering::Relaxed);
-        Ok(Self { child, url: format!("http://127.0.0.1:{port}") })
+        Ok(Self { child, url: format!("http://127.0.0.1:{port}"), started: Instant::now() })
     }
 
     pub fn is_alive(&mut self) -> bool {

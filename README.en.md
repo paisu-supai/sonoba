@@ -71,7 +71,7 @@ Double-click the system tray icon to open Settings. The Settings screen is displ
 - Glossary: A list of words for which you want a fixed translation. It is used only when the word appears in the original text.
 - Languages to read: Korean comes installed. Russian, Arabic, Thai, Hindi, Tamil and Telugu become readable once chosen and downloaded. Each can be deleted
 - Translation model: Select, download, delete, load, unload, change the folder
-- Automatic unload: Unloads the translation model after a set time without use, 1 to 1440 minutes (15 at first). Disabled by default.
+- Automatic unload: Unloads the translation model after a set time without use, 1 to 1440 minutes (15 at first). Disabled by default, in which case the model is loaded when the app starts.
 - Execution Method: Automatic, GPU Only, CPU Only
 - GPU Memory Limit: When set to Automatic, select the maximum GPU memory used by the translation engine.
 - CPU Threads: When set to Auto, the number of performance cores is used. You can reduce this to your preferred number.
@@ -87,7 +87,7 @@ The default "Auto" runs the portion in GPU memory on the GPU and the remainder o
 
 There is no RAM limit. Since RAM usage is determined by model size and the amount of data loaded onto the GPU, you can reduce usage by choosing a lighter model or increasing the amount of data loaded onto the GPU.
 
-Launching the app again will open the settings for the running instance. The `sonoba.log` file in the `data` folder records when the app started and why it ended, including the cause if it crashes unexpectedly.
+Launching the app again will open the settings for the running instance. The `sonoba.log` file in the `data` folder records when the app started and why it ended, including the cause if it crashes unexpectedly. It also records when the translation model was loaded and how long that took, and when the translation engine stopped by itself.
 
 ## Supported Languages
 
@@ -136,13 +136,13 @@ These are the values when running PLaMo 3 Translate 2B on the GPU of an RTX 4070
 | Translating one figure | 2B is about 2 seconds, 0.8B is about 1 second |
 | From the moment the screen changes until the old translation disappears | about 0.04 seconds |
 | 2000×1077 settings screen, approx. 40 paragraphs | About 1 second for the first display, about 2 seconds in total |
-| First translation after launching the app | about 3 seconds |
-| App memory (idle) | 9MB |
+| First translation after launching the app (automatic unload on) | about 3 seconds |
+| App memory (idle) | 9MB. With automatic unload off (the default) the OCR model stays, so about as much as running |
 | App memory (running) | Approx. 90MB |
 | Translation engine memory (model loaded) | Approx. 380MB |
 | GPU memory (model loaded) | 2B is about 2.1GB, 0.8B is about 0.65GB |
 
-The OCR model is unloaded after 60 seconds without use. The translation model is not unloaded automatically by default. With "Unload automatically when not in use" turned on under Model in the settings, the translation engine is stopped after the set time without use (15 minutes at first). Since unloading means stopping the engine, both the memory and GPU memory are completely freed up.
+By default neither the OCR model nor the translation model is unloaded automatically, and the translation model is loaded when the app starts, so even the first translation does not wait for it. With "Unload automatically when not in use" turned on under Model in the settings, the OCR model is unloaded after 60 seconds without use and the translation engine after the set time (15 minutes at first), and the model is loaded with the first translation. Since unloading means stopping the engine, both the memory and GPU memory are completely freed up.
 
 The differences between the execution method and the engine are as follows (translation of 10 paragraphs, 4 simultaneous).
 
