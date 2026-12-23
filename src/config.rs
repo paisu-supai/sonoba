@@ -5,6 +5,7 @@ use crate::models;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
+use std::time::{SystemTime, UNIX_EPOCH};
 use windows_sys::Win32::Globalization::GetUserDefaultUILanguage;
 
 const MOD_ALT: u32 = 1;
@@ -193,16 +194,29 @@ impl Config {
     }
 }
 
+fn portable_dir_beside(exe: &Path) -> Option<PathBuf> {
+    let dir = exe.parent()?.join("data");
+    if std::fs::create_dir(&dir).is_err() && !dir.is_dir() {
+        return None;
+    }
+    let nanos = SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_nanos();
+    let probe = dir.join(format!(".write-test-{}-{nanos}", std::process::id()));
+    let file = std::fs::OpenOptions::new().write(true).create_new(true).open(&probe).ok()?;
+    drop(file);
+    let _ = std::fs::remove_file(&probe);
+    Some(dir)
+}
+
 /// A copy unpacked from the zip keeps everything in its `data` folder, so that deleting the folder
-/// removes the app. Where it cannot write there (Program Files), the user's profile is used.
+/// removes the app. The `data` folder is created beside the exe when writable, otherwise the user's
+/// profile is used.
 pub fn portable_dir() -> Option<&'static PathBuf> {
     static DIR: OnceLock<Option<PathBuf>> = OnceLock::new();
     DIR.get_or_init(|| {
-        let dir = std::env::current_exe().ok()?.parent()?.join("data");
-        let probe = dir.join(".write-test");
-        std::fs::write(&probe, "").ok()?;
-        let _ = std::fs::remove_file(probe);
-        Some(dir)
+        #[cfg(test)]
+        { None }
+        #[cfg(not(test))]
+        { std::env::current_exe().ok().as_deref().and_then(portable_dir_beside) }
     })
     .as_ref()
 }
@@ -243,6 +257,65 @@ pub fn update(change: impl FnOnce(&mut Config)) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn temporary_exe(name: &str) -> (PathBuf, PathBuf) {
+        let root = std::env::temp_dir().join(format!("sonoba-portable-{name}-{}", std::process::id()));
+        let exe = root.join("Sonoba.exe");
+        std::fs::create_dir_all(&root).unwrap();
+        (root, exe)
+    }
+
+    fn assert_no_probe_files(dir: &Path) {
+        assert!(!dir.exists() || std::fs::read_dir(dir).unwrap().flatten().all(|entry| {
+            !entry.file_name().to_string_lossy().starts_with(".write-test")
+        }));
+    }
+
+    #[test]
+    fn portable_dir_creates_writable_data_folder() {
+        let (root, exe) = temporary_exe("creates-data");
+        let data = portable_dir_beside(&exe).unwrap();
+        assert_eq!(data, root.join("data"));
+        assert!(data.is_dir());
+        assert_no_probe_files(&data);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn portable_dir_preserves_existing_data() {
+        let (root, exe) = temporary_exe("existing-data");
+        let data = root.join("data");
+        std::fs::create_dir(&data).unwrap();
+        let config = data.join("config.json");
+        std::fs::write(&config, "keep me").unwrap();
+        assert_eq!(portable_dir_beside(&exe), Some(data.clone()));
+        assert_eq!(std::fs::read_to_string(config).unwrap(), "keep me");
+        assert_no_probe_files(&data);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn portable_dir_rejects_data_file() {
+        let (root, exe) = temporary_exe("data-file");
+        let data = root.join("data");
+        std::fs::write(&data, "keep me").unwrap();
+        assert_eq!(portable_dir_beside(&exe), None);
+        assert_eq!(std::fs::read_to_string(data).unwrap(), "keep me");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn portable_dir_rejects_missing_parent() {
+        let root = std::env::temp_dir().join(format!("sonoba-portable-missing-{}", std::process::id()));
+        let exe = root.join("missing").join("Sonoba.exe");
+        assert_eq!(portable_dir_beside(&exe), None);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn portable_dir_is_disabled_in_tests() {
+        assert!(portable_dir().is_none());
+    }
 
     #[test]
     fn the_old_profile_folder_moves_over_once() {
